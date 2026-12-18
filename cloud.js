@@ -43,7 +43,7 @@ const Cloud=(()=>{
    return result;
  }
  function clearShared(){
-   epoch++;account=null;initialized=false;for(const id of [...map.keys()])remove(id);storeLocal();
+   epoch++;account=null;initialized=false;V2.clearAdmin();for(const id of [...map.keys()])remove(id);storeLocal();
  }
  function stopRealtime(){if(channel&&sdk){sdk.removeChannel(channel);channel=null}}
  function ensureRealtime(){
@@ -108,7 +108,7 @@ const Cloud=(()=>{
  function storeLocal(){persist();}
  function remove(id){map.delete(id);state.trips=state.trips.filter(t=>t.id!==id);if(state.active===id)state.active=state.trips[0]?.id||null}
  function update(data){
-  const ids=new Set(data.trips.map(r=>r.trip.id));let change=!initialized||account?.email!==data.account?.email||data.trips.length!==map.size||phase!=='ready';
+  const ids=new Set(data.trips.map(r=>r.trip.id));let change=!initialized||account?.email!==data.account?.email||account?.canCreate!==data.account?.canCreate||data.trips.length!==map.size||phase!=='ready';
   for(const id of [...map.keys()])if(!ids.has(id)){remove(id);change=true}
   for(const r of data.trips){if(account?.email!==data.account?.email||meta(r.trip)?.revision!==r.revision||!meta(r.trip)||!state.trips.some(t=>t.id===r.trip.id)){install(r);change=true}}
   account=data.account;phase='ready';if(!initialized){
@@ -121,14 +121,22 @@ const Cloud=(()=>{
  }
  async function refresh(force=false,silent=false){
   if(!sdk||!session||recoveryPending||busy||fetching||(!force&&($('#modal').open||document.hidden)))return;
-  const requestEpoch=epoch;fetching=true;try{const data=await req('/bootstrap');if(requestEpoch!==epoch||busy||$('#modal').open){return}const changed=update(data);if(changed)render();if(force&&!silent)toast('Shared trips refreshed.')}
+  const requestEpoch=epoch;fetching=true;try{const data=await req('/bootstrap');if(requestEpoch!==epoch||busy||$('#modal').open){return}const changed=update(data);if(changed)render();V2.syncIdentity();if(force&&!silent)toast('Shared trips refreshed.')}
   catch(e){
    if(requestEpoch!==epoch)return;const old=phase;phase=e.status===401?'signed-out':'offline';
    if(phase==='signed-out'){clearShared();stopRealtime();close();session=null;}
    if(old!==phase&&!$('#modal').open)render();if(force&&!silent)toast(e.message+' Try again.');
   }finally{fetching=false}
  }
- function init(){connect();setInterval(()=>refresh(),5000);window.addEventListener('focus',()=>refresh());document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});}
+ async function adminRpc(op,payload={}){
+   if(!sdk||!session||phase!=='ready')throw Error('Sign in to the shared workspace first.');
+   const requestEpoch=epoch;
+   const {data,error}=await sdk.rpc('trip_control_admin',{op,payload});
+   if(requestEpoch!==epoch)throw Error('Account changed. Sign in again.');
+   if(error){const e=new Error(error.message||'Admin service request failed.');e.code=error.code;throw e}
+   return data;
+ }
+ function init(){connect();setInterval(()=>refresh(),30000);setInterval(()=>V2.tick(),60000);window.addEventListener('focus',()=>refresh());document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});}
  function start(){if(busy)return false;busy=true;const m=$('#modal');m?.setAttribute('aria-busy','true');m?.querySelectorAll('button').forEach(b=>b.disabled=true);return true;}
  function end(){busy=false;const m=$('#modal');m?.removeAttribute('aria-busy');m?.querySelectorAll('button').forEach(b=>b.disabled=false);}
  function modalError(e){const el=$('#form-error');if(el)el.textContent=e.message;else toast(e.message)}
@@ -217,5 +225,5 @@ const Cloud=(()=>{
    modal('Revoke trip access?','<p>'+esc(i.email)+' will no longer see this trip. Existing transactions stay in the ledger.</p>',()=>editSharing(t,'revoke',{email:i.email},'Trip access revoked'),'Revoke access');
   }
  }
- return {meta,canManage,canEdit,recorder,member,status,init,finish,deleteTrip,renderStrip,renderPage,onAction,isBusy:()=>busy,localTrips:()=>state.trips.filter(t=>!map.has(t.id)),refresh};
+ return {adminRpc,meta,canManage,canEdit,recorder,member,status,init,finish,deleteTrip,renderStrip,renderPage,onAction,isBusy:()=>busy,localTrips:()=>state.trips.filter(t=>!map.has(t.id)),refresh};
 })();

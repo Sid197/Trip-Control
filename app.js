@@ -10,6 +10,10 @@ const eAttr=esc, safeId=x=>esc(x);
 const btn=(label,act,cls='btn',ic='')=>'<button class="'+cls+'" data-action="'+eAttr(act)+'">'+(ic?icon(ic):'')+esc(label)+'</button>';
 const iconBtn=(label,act,ic)=>'<button class="icon-btn" data-action="'+eAttr(act)+'" title="'+esc(label)+'" aria-label="'+esc(label)+'">'+icon(ic)+'</button>';
 const pageMeta={overview:'Overview',expenses:'Expenses',loans:'Loans',settlements:'Settlements',members:'Travelers',trips:'Trips & data'};
+glyph.admin='<path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11z"/><path d="m9 12 2 2 4-4"/>';
+glyph.settings='<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>';
+glyph.report='<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 13h8m-8 4h8"/>';
+pageMeta.admin='Admin';
 const key='trip-control-v1';
 function demo(){
  const t={id:uid(),name:'Goa getaway',destination:'Goa, India',start:'2026-12-19',end:'2026-12-22',currency:'INR',budget:3600000,demo:true,members:[{id:'s',name:'SIDD'},{id:'r',name:'Rohan'},{id:'a',name:'Aditi'},{id:'n',name:'Neha'}],expenses:[],loans:[],payments:[]};
@@ -43,11 +47,12 @@ function sorted(arr){return [...arr].reverse().sort((a,b)=>b.date.localeCompare(
 function empty(title,body,action='',label='',ic='wallet'){return '<div class="empty"><div class="ico">'+icon(ic)+'</div><h3>'+esc(title)+'</h3><p class="small">'+esc(body)+'</p>'+(action?btn(label,action,'btn primary','plus'):'')+'</div>'}
 function navItem(p,mobile=false){return '<button class="'+(mobile?'':'nav-btn ') +(page===p?'active':'')+'" data-action="nav:'+p+'" '+(page===p?'aria-current="page"':'')+' title="'+pageMeta[p]+'">'+icon(p)+'<span>'+pageMeta[p]+'</span></button>'}
 function render(){
+ if(page==='admin'&&!V2.isAdmin())page='overview';
  const t=trip();if(t&&!state.trips.some(x=>x.id===state.active))state.active=t.id;
- const top='<div class="topbar"><div class="trip-select">'+icon('trips')+'<select aria-label="Current trip" id="active-trip">'+(state.trips.length?state.trips.map(x=>'<option value="'+safeId(x.id)+'" '+(x.id===t?.id?'selected':'')+'>'+esc(x.name)+(x.demo?' (demo)':Cloud.meta(x)?' · shared':'')+'</option>').join(''):'<option>No trips</option>')+'</select></div><div class="top-actions">'+btn('New trip','trip:new','btn','plus')+(t?btn('Add expense','expense:new','btn primary','plus'):'')+'</div></div>';
- $('#app').innerHTML='<div class="app"><aside><div class="brand"><div class="brandmark">'+icon('plane')+'</div><div class="brand-info"><strong>Trip Control</strong><small>Group expense manager</small></div></div><div class="nav-title">Workspace</div>'+['overview','expenses','loans','settlements','members'].map(p=>navItem(p)).join('')+'<div class="nav-title">Manage</div>'+navItem('trips')+'<div class="side-bottom"><div class="status"><span class="dot"></span>'+(storageError?'Storage warning':Cloud.meta(t)?'Shared database':'Saved on this device')+'</div><div>Export a backup to keep your data safe.</div></div></aside><main class="main">'+top+Cloud.renderStrip(t)+(storageError?'<div class="explain">Local storage could not be read or saved. Export data before closing this page.</div>':'')+(!t&&page!=='trips'?'<div class="card">'+empty('Ready for your next trip?','Create a trip, add travelers and start tracking expenses.','trip:new','Create trip','trips')+'</div>':renderPage(t))+'</main><nav class="mobile-nav" aria-label="Navigation">'+Object.keys(pageMeta).map(p=>navItem(p,true)).join('')+'</nav></div>';
+ const top='<div class="topbar"><div class="trip-select">'+icon('trips')+'<select aria-label="Current trip" id="active-trip">'+(state.trips.length?state.trips.map(x=>'<option value="'+safeId(x.id)+'" '+(x.id===t?.id?'selected':'')+'>'+esc(x.name)+(x.demo?' (demo)':Cloud.meta(x)?' · shared':'')+'</option>').join(''):'<option>No trips</option>')+'</select></div><div class="top-actions">'+btn('Appearance','v2:appearance','btn','settings')+btn('New trip','trip:new','btn','plus')+(t?btn('Report','v2:report','btn','report')+btn('Add expense','expense:new','btn primary','plus'):'')+'</div></div>';
+ $('#app').innerHTML='<div class="app"><aside><div class="brand"><div class="brandmark">'+icon('plane')+'</div><div class="brand-info"><strong>Trip Control</strong><small>Group expense manager</small></div></div><div class="nav-title">Workspace</div>'+['overview','expenses','loans','settlements','members'].map(p=>navItem(p)).join('')+'<div class="nav-title">Manage</div>'+navItem('trips')+(V2.isAdmin()?navItem('admin'):'')+'<div class="side-bottom"><div class="status"><span class="dot"></span>'+(storageError?'Storage warning':Cloud.meta(t)?'Shared database':'Saved on this device')+'</div><div>Export a backup to keep your data safe.</div></div></aside><main class="main">'+top+Cloud.renderStrip(t)+(storageError?'<div class="explain">Local storage could not be read or saved. Export data before closing this page.</div>':'')+(!t&&!['trips','admin'].includes(page)?'<div class="card">'+empty('Ready for your next trip?','Create a trip, add travelers and start tracking expenses.','trip:new','Create trip','trips')+'</div>':renderPage(t))+'</main><nav class="mobile-nav" aria-label="Navigation">'+Object.keys(pageMeta).filter(p=>p!=='admin'||V2.isAdmin()).map(p=>navItem(p,true)).join('')+'</nav></div>';
 }
-function renderPage(t){if(page==='trips')return tripsPage();if(page==='sharing')return Cloud.renderPage(t);if(!t)return '';let d=L.calculate(t);return ({overview,expenses,loans,settlements,members}[page]||overview)(t,d)}
+function renderPage(t){if(page==='admin')return V2.renderAdmin();if(page==='trips')return tripsPage();if(page==='sharing')return Cloud.renderPage(t);if(!t)return '';let d=L.calculate(t);return ({overview,expenses,loans,settlements,members}[page]||overview)(t,d)}
 function head(title,sub,action='',label=''){return '<div class="page-head"><div><h1>'+esc(title)+'</h1><p class="muted">'+esc(sub)+'</p></div>'+(action?btn(label,action,'btn primary','plus'):'')+'</div>'}
 function stat(label,val,hint,ic){return '<div class="card stat"><div class="stat-top">'+esc(label)+'<span class="stat-icon">'+icon(ic)+'</span></div><strong class="amount">'+esc(val)+'</strong><div class="hint">'+esc(hint)+'</div></div>'}
 function overview(t,d){
@@ -140,10 +145,11 @@ function validateState(v){
 function action(act){
  const [type,op,id]=act.split(':'),t=trip();
  if(Cloud.isBusy())return;
+ if(type==='v2'){V2.onAction(op,id,t);return}
  if(type==='cloud'){Cloud.onAction(op,id,t);return;}
  if((op==='edit'||op==='delete')&&['expense','loan','payment'].includes(type)&&!Cloud.canEdit(t,({expense:'expenses',loan:'loans',payment:'payments'})[type],id)){toast('You can edit only transactions you recorded.');return}
  if(type==='member'&&['new','edit','delete'].includes(op)&&!Cloud.canManage(t)){toast('Only the organizer can manage travelers.');return}
- if(type==='nav'){page=op;resetFilters();render();window.scrollTo(0,0);return}
+ if(type==='nav'){if(op==='admin'){V2.openAdmin();return}page=op;resetFilters();render();window.scrollTo(0,0);return}
  if(type==='modal'){if(op==='close')$('#modal').close();return}
  if(type==='trip'){
   const item=state.trips.find(z=>z.id===id);
